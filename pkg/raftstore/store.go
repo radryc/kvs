@@ -19,6 +19,7 @@ import (
 	"github.com/hashicorp/raft"
 	raftboltdb "github.com/hashicorp/raft-boltdb/v2"
 	kvsv1 "github.com/radryc/kvs/api/proto/kvs/v1"
+	"github.com/radryc/kvs/internal/pqtls"
 	"github.com/radryc/kvs/internal/store/local"
 	"github.com/radryc/kvs/pkg/kvsapi"
 	"github.com/radryc/tlsx"
@@ -355,9 +356,17 @@ func peerTLSConfigs(override *tlsx.EnvConfig) (*tls.Config, *tls.Config, error) 
 	if err != nil {
 		return nil, nil, fmt.Errorf("raftstore: raft peer TLS server: %w", err)
 	}
+	server, err = pqtls.Apply(server)
+	if err != nil {
+		return nil, nil, fmt.Errorf("raftstore: raft peer PQ TLS server: %w", err)
+	}
 	client, err := tlsx.NewClientTLSConfig(cfg.ClientConfig())
 	if err != nil {
 		return nil, nil, fmt.Errorf("raftstore: raft peer TLS client: %w", err)
+	}
+	client, err = pqtls.Apply(client)
+	if err != nil {
+		return nil, nil, fmt.Errorf("raftstore: raft peer PQ TLS client: %w", err)
 	}
 	return server, client, nil
 }
@@ -873,11 +882,15 @@ func buildForwardCredentials(cfg ForwardTLSConfig) (credentials.TransportCredent
 		return nil, err
 	}
 	if envCfg.Mode != tlsx.ModeOff {
-		creds, err := tlsx.ClientCredentials(envCfg.ClientConfig())
+		tlsCfg, err := tlsx.NewClientTLSConfig(envCfg.ClientConfig())
 		if err != nil {
 			return nil, fmt.Errorf("raftstore: strata tls forward client: %w", err)
 		}
-		return creds, nil
+		tlsCfg, err = pqtls.Apply(tlsCfg)
+		if err != nil {
+			return nil, fmt.Errorf("raftstore: strata PQ tls forward client: %w", err)
+		}
+		return credentials.NewTLS(tlsCfg), nil
 	}
 	if plaintextForwardAllowed(cfg) {
 		return nil, nil
@@ -913,7 +926,7 @@ func forwardClientTLSConfig(cfg ForwardTLSConfig) (*tls.Config, error) {
 		}
 		tlsConfig.RootCAs = pool
 	}
-	return tlsConfig, nil
+	return pqtls.Apply(tlsConfig)
 }
 
 // forwardBearer attaches the internal bearer token to forwarded RPCs. Tokens
