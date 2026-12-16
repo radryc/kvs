@@ -2,6 +2,7 @@ package pqtls
 
 import (
 	"crypto/tls"
+	"slices"
 	"testing"
 )
 
@@ -15,8 +16,13 @@ func TestApplyPolicies(t *testing.T) {
 	if cfg.MinVersion != tls.VersionTLS13 {
 		t.Fatalf("MinVersion = %x", cfg.MinVersion)
 	}
-	if len(cfg.CurvePreferences) == 0 || cfg.CurvePreferences[0] != tls.X25519MLKEM768 {
-		t.Fatalf("curves = %v", cfg.CurvePreferences)
+	want := []tls.CurveID{
+		tls.X25519MLKEM768,
+		tls.SecP256r1MLKEM768,
+		tls.SecP384r1MLKEM1024,
+	}
+	if !slices.Equal(cfg.CurvePreferences, want) {
+		t.Fatalf("curves = %v, want %v", cfg.CurvePreferences, want)
 	}
 
 	t.Setenv("STRATA_TLS_PQC", "off")
